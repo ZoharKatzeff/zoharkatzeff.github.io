@@ -8,9 +8,9 @@ Run: python tools/build_pages.py
 """
 import os
 
-VERSION = 47
+VERSION = 48
 SITE = "https://zoharkatzeff.com/"
-AREA = "משמר דוד, מחסיה, תל אביב וכל הארץ"
+AREA = "מחסיה, תל אביב וכל הארץ"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # slug, Hebrew title, English title, Hebrew description for Google  (keep in sync with CATEGORIES in app.js)
@@ -74,8 +74,8 @@ BUSINESS = """<script type="application/ld+json">
  "url": "https://zoharkatzeff.com/",
  "image": "https://zoharkatzeff.com/media/full/self-portrait-001.jpg",
  "telephone": "+972526545250",
- "areaServed": [{"@type": "Country", "name": "Israel"}, "משמר דוד", "מחסיה", "תל אביב"],
- "address": {"@type": "PostalAddress", "addressLocality": "Mishmar David", "addressCountry": "IL"},
+ "areaServed": [{"@type": "Country", "name": "Israel"}, "מחסיה", "תל אביב"],
+ "address": {"@type": "PostalAddress", "addressLocality": "Tel Aviv", "addressCountry": "IL"},
  "founder": {"@type": "Person", "name": "Zohar Katzeff", "alternateName": "זוהר קאצף", "jobTitle": "Photographer"},
  "sameAs": ["https://www.instagram.com/katzeff_photos/"],
  "knowsAbout": ["Event photography", "Portrait photography", "Engagement photography", "Commercial photography", "Real estate photography", "Architecture photography"]}
