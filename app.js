@@ -198,6 +198,9 @@ const FLY_PHOTOS = {
 };
 const FLY_LAST = "events"; // this category's "show" photo ends the flight
 const FLY_GAP = 1050, FLY_EYE = 1000; // distance between categories, and from the camera to the screen
+// Phones skip the flight (too much scrolling on a small screen): just the last photo opening up.
+const flyShort = matchMedia("(max-width: 700px)");
+flyShort.onchange = () => { if (PAGE === "home") { renderFly(); motion(); } };
 let flyItems = [];
 function renderFly() {
   if (calm) return;
@@ -208,7 +211,7 @@ function renderFly() {
     $("#home").after(sec);
   }
   const last = CATEGORIES.find((c) => c.key === FLY_LAST);
-  sec.innerHTML = `<div class="fly-view"><div class="fly-space">${CATEGORIES.map((c, i) => `
+  sec.innerHTML = `<div class="fly-view"><div class="fly-space">${flyShort.matches ? "" : CATEGORIES.map((c, i) => `
     <b class="fly-word" data-z="${i * FLY_GAP}">${t(c)}</b>
     ${FLY_PHOTOS[c.key].map((id, k) => {
       const [w, h] = P.sizes[id], side = (i + k) % 2 ? 1 : -1;
@@ -243,7 +246,14 @@ function flyFrame() {
   return flyAt !== want;
 }
 function flyDraw(sec, p) {
-  const phone = innerWidth < 700;
+  if (flyShort.matches) {
+    const k = ramp(p, 0, 0.8), e = k * k * (3 - 2 * k), last = sec.querySelector(".fly-last");
+    sec.style.background = sec.firstChild.style.background = "";
+    last.style.visibility = "visible"; last.style.opacity = 1;
+    last.style.clipPath = `inset(${(1 - e) * 20}% ${(1 - e) * 6}% round ${(1 - e) * 14}px)`;
+    last.style.transform = `scale(${1.15 - 0.15 * e})`;
+    return;
+  }
   const trip = CATEGORIES.length * FLY_GAP + 500;
   const cam = ramp(p, 0, 0.86) * trip - 750;
   const night = ramp(p, 0.0, 0.07);
@@ -259,7 +269,7 @@ function flyDraw(sec, p) {
     if (on !== o.on) { o.on = on; o.el.style.pointerEvents = on && !o.word ? "auto" : "none"; if (!on) o.el.style.opacity = 0.003; }
     if (!on) return;
     o.el.style.opacity = seen;
-    const x = (o.x * innerWidth) / 100 * (phone ? 0.9 : 1), y = (o.y * innerHeight) / 100 * (phone ? 1.7 : 1);
+    const x = (o.x * innerWidth) / 100, y = (o.y * innerHeight) / 100;
     o.el.style.transform = `translate(-50%,-50%) translate3d(${x}px,${y}px,${z}px) rotateY(${o.turn * (1 - ramp(z, -1500, 500))}deg) scale(.6667)`; // laid out 1.5x too big: sharp up close
   });
   const end = ramp(p, 0.76, 0.96), e = end * end * (3 - 2 * end), last = sec.querySelector(".fly-last");

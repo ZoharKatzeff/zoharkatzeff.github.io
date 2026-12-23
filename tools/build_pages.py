@@ -8,7 +8,7 @@ Run: python tools/build_pages.py
 """
 import os
 
-VERSION = 56
+VERSION = 57
 SITE = "https://zoharkatzeff.com/"
 AREA = "מחסיה, תל אביב וכל הארץ"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

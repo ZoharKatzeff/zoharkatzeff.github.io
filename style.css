@@ -307,7 +307,7 @@ body.locked .fab { display: none; }
 .fly-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 9px; }
 .fly-word { font: 500 clamp(66px, 12vw, 186px)/1 var(--display); color: #f5f0e8; white-space: nowrap; pointer-events: none; }
 .fly-last { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; pointer-events: none; will-change: transform; }
-@media (max-width: 700px) { .fly { height: 400svh; } .fly-photo { width: min(75vw, calc(51svh * var(--r))); } }
+@media (max-width: 700px) { .fly { height: 160svh; } }
 .nav { transition: border-color .3s, transform .45s cubic-bezier(.22,.8,.2,1); }
 .nav.away:not(:focus-within) { transform: translateY(-110%); }
 .pkg-grid, .about, .contact, .steps { perspective: 1300px; }
