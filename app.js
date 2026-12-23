@@ -14,40 +14,42 @@ const HOME_PHOTO = "self-portrait-001";
 // Each category is its own page at /<slug>/ (pages are made by tools/build_pages.py).
 // "lead" = the photo the home page opens with in a link made for that kind of client,
 // e.g. zoharkatzeff.com/?for=events
+// "show" = the photo for this category in the opening, the home page list and the top of its page
+// ("pos" = which part of it stays in view when it is cropped).
 // "book: false" = not offered in the booking form.
 const CATEGORIES = [
   {
-    key: "events", slug: "events", lead: "beit-asaf-032",
+    key: "events", slug: "events", lead: "beit-asaf-032", show: "beit-asaf-032", pos: "40% 70%",
     he: "אירועים וקבוצות", en: "Events & Groups",
     heText: "צילום אירועים, קבוצות וימי חברה.",
     enText: "Photography for events, groups and company days.",
   },
   {
-    key: "portraits", slug: "portraits", lead: "portraits-003",
+    key: "portraits", slug: "portraits", lead: "portraits-003", show: "engagement-001", pos: "50% 52%",
     he: "פורטרייטים", en: "Portraits",
     heText: "צילום פורטרייטים, זוגות ואירוסין.",
     enText: "Photography for portraits, couples and engagements.",
   },
   {
-    key: "commercial", slug: "commercial", lead: "malka-002",
+    key: "commercial", slug: "commercial", lead: "malka-002", show: "fitness-001", pos: "50% 37%",
     he: "צילום מסחרי", en: "Commercial",
     heText: "צילום לעסקים, מותגים ורשתות חברתיות.",
     enText: "Photography for businesses, brands and social media.",
   },
   {
-    key: "property", slug: "real-estate", lead: "architecture-001",
+    key: "property", slug: "real-estate", lead: "architecture-001", show: "architecture-001", pos: "60% 35%",
     he: "נדל״ן ואדריכלות", en: "Real Estate & Architecture",
     heText: "צילום נכסים, חללים ואדריכלות.",
     enText: "Photography for properties, interiors and architecture.",
   },
   {
-    key: "vehicles", slug: "vehicles", lead: "transport-013",
+    key: "vehicles", slug: "vehicles", lead: "transport-013", show: "transport-013", pos: "50% 68%",
     he: "כלי תחבורה", en: "Vehicles",
     heText: "צילום מכוניות, רכבות, סירות ומטוסים.",
     enText: "Photography of cars, trains, boats and planes.",
   },
   {
-    key: "artistic", slug: "artistic", lead: "bw-portraits-005", book: false,
+    key: "artistic", slug: "artistic", lead: "bw-portraits-005", show: "bw-portraits-005", pos: "50% 58%", book: false,
     he: "אמנותי", en: "Artistic",
     heText: "צילום רחוב, שחור-לבן ופרויקטים אישיים.",
     enText: "Photography of streets, black and white, and personal projects.",
@@ -65,6 +67,8 @@ const href = (path) => BASE + path || "./";
 // a part of the home page: just "#id" when already on it (so the page scrolls instead of reloading)
 const sec = (id) => (PAGE === "home" ? "" : BASE || "./") + "#" + id;
 let lang = "he";
+const canHover = matchMedia("(hover: hover)").matches;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const t = (o, k = "") => o[lang + k];
 const tt = (he, en) => (lang === "en" ? en : he);
 const NAME = () => tt("זוהר קאצף", "Zohar Katzeff");
@@ -165,23 +169,277 @@ function renderHome() {
   const [w, h] = P.sizes[lead];
   const alt = lead === HOME_PHOTO ? NAME() : tt("צילום של זוהר קאצף", "Photo by Zohar Katzeff");
   $("#home").innerHTML = `
-    <figure class="home-photo"><img src="${full(lead)}" width="${w}" height="${h}" alt="${alt}" fetchpriority="high"></figure>
+    <figure class="home-photo" id="homePhoto"><img class="home-main" src="${full(lead)}" width="${w}" height="${h}" alt="${alt}" fetchpriority="high"></figure>
     <div class="home-text">
       <header class="page-head">
         <h1>${NAME()}</h1>
-        <p class="lede">${tt("צלם", "Photographer")}</p>
+        <p class="lede" id="homeLede">${tt("צלם", "Photographer")}</p>
       </header>
       <nav class="home-cats" aria-label="${tt("קטגוריות", "Categories")}">
         ${CATEGORIES.map((c, i) => `<a href="${href(c.slug + "/")}"><span>0${i + 1}</span>${t(c)}</a>`).join("")}
       </nav>
     </div>`;
+  renderFly();
+  if (!document.documentElement.classList.contains("intro")) startCatPhotos();
+}
+
+// ---------- Home: the flight ----------
+// Scrolling moves a camera forward through the photos, one category after another,
+// until the last photo fills the screen. The flight uses 1000px copies in media/fly (lighter to move):
+// a new photo here needs one too:  sips -Z 1000 media/full/ID.jpg --out media/fly/ID.jpg
+// FLY_PHOTOS = the two photos beside each category name.
+const FLY_PHOTOS = {
+  events: ["beit-asaf-009", "party-001"],
+  portraits: ["portraits-003", "engagement-010"],
+  commercial: ["malka-013", "malka-002"],
+  property: ["drone-005", "architecture-006"],
+  vehicles: ["transport-004", "transport-016"],
+  artistic: ["bw-001", "street-026"],
+};
+const FLY_LAST = "events"; // this category's "show" photo ends the flight
+const FLY_GAP = 1050, FLY_EYE = 1000; // distance between categories, and from the camera to the screen
+let flyItems = [];
+function renderFly() {
+  if (calm) return;
+  let sec = $("#fly");
+  if (!sec) {
+    sec = document.createElement("section");
+    sec.id = "fly"; sec.className = "fly"; sec.setAttribute("aria-hidden", "true");
+    $("#home").after(sec);
+  }
+  const last = CATEGORIES.find((c) => c.key === FLY_LAST);
+  sec.innerHTML = `<div class="fly-view"><div class="fly-space">${CATEGORIES.map((c, i) => `
+    <b class="fly-word" data-z="${i * FLY_GAP}">${t(c)}</b>
+    ${FLY_PHOTOS[c.key].map((id, k) => {
+      const [w, h] = P.sizes[id], side = (i + k) % 2 ? 1 : -1;
+      return `<a class="fly-photo" tabindex="-1" href="${href(c.slug + "/")}" data-z="${i * FLY_GAP + 260 + k * 380}"
+        data-x="${side * (k ? 31 : 35)}" data-y="${(k ? 1 : -1) * (10 + (i % 3) * 4)}" data-turn="${side * -16}"
+        style="--r:${w / h}"><img src="${BASE}media/fly/${id}.jpg" alt="" decoding="async"></a>`;
+    }).join("")}`).join("")}
+    </div><img class="fly-last" src="${full(last.show)}" alt="" style="object-position:${last.pos}"></div>`;
+  flyItems = [...sec.querySelectorAll("[data-z]")].map((el) => ({
+    el, z: +el.dataset.z, x: +(el.dataset.x || 0), y: +(el.dataset.y || 0), turn: +(el.dataset.turn || 0), word: el.tagName === "B",
+  }));
+  flyAt = -1; sec._night = -1;
+  // unpack the photos ahead of time, one by one, so the flight doesn't stutter
+  addEventListener("load", async () => { for (const im of sec.querySelectorAll("img")) await im.decode().catch(() => {}); }, { once: true });
+}
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ramp = (v, a, b) => clamp((v - a) / (b - a));
+const mixTo = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+let flyAt = -1;
+function flyFrame() {
+  const sec = $("#fly");
+  if (!sec) return false;
+  const r = sec.getBoundingClientRect(), room = r.height - innerHeight;
+  const want = clamp(-r.top / room), near = r.top < innerHeight && r.bottom > 0;
+  nav.classList.toggle("away", r.top < -innerHeight * 0.15 && r.bottom > innerHeight * 0.6);
+  if (!near) { if (flyAt !== want) { flyAt = want; flyDraw(sec, want); } return false; }
+  // glide towards the scroll position, so a mouse wheel feels as smooth as a trackpad
+  if (flyAt < 0) flyAt = want;
+  const gap = want - flyAt;
+  flyAt = Math.abs(gap) < 0.0004 ? want : flyAt + gap * 0.13;
+  flyDraw(sec, flyAt);
+  return flyAt !== want;
+}
+function flyDraw(sec, p) {
+  const phone = innerWidth < 700;
+  const trip = CATEGORIES.length * FLY_GAP + 500;
+  const cam = ramp(p, 0, 0.86) * trip - 750;
+  const night = ramp(p, 0.0, 0.07);
+  if (sec._night !== night) {
+    sec._night = night;
+    sec.style.background = sec.firstChild.style.background = `rgb(${mixTo([245, 240, 232], [14, 12, 10], night)})`;
+  }
+  flyItems.forEach((o) => {
+    const z = cam - o.z; // 0 = at the screen, FLY_EYE = at the camera
+    const seen = o.word ? ramp(z, -700, -300) * (1 - ramp(z, -40, 300)) : ramp(z, -1900, -900) * (1 - ramp(z, 420, 860));
+    // unseen photos stay drawn at an invisible 0.3% (at 0 the browser drops them), because loading them mid-scroll makes it stutter
+    const on = seen > 0.004;
+    if (on !== o.on) { o.on = on; o.el.style.pointerEvents = on && !o.word ? "auto" : "none"; if (!on) o.el.style.opacity = 0.003; }
+    if (!on) return;
+    o.el.style.opacity = seen;
+    const x = (o.x * innerWidth) / 100 * (phone ? 0.9 : 1), y = (o.y * innerHeight) / 100 * (phone ? 1.7 : 1);
+    o.el.style.transform = `translate(-50%,-50%) translate3d(${x}px,${y}px,${z}px) rotateY(${o.turn * (1 - ramp(z, -1500, 500))}deg) scale(.6667)`; // laid out 1.5x too big: sharp up close
+  });
+  const end = ramp(p, 0.76, 0.96), e = end * end * (3 - 2 * end), last = sec.querySelector(".fly-last");
+  last.style.visibility = end > 0 ? "visible" : "hidden";
+  last.style.opacity = ramp(end, 0, 0.25);
+  // a window opening from the centre while the photo inside settles
+  last.style.clipPath = `inset(${(1 - e) * 42}% ${(1 - e) * 42}% round ${(1 - e) * 14}px)`;
+  last.style.transform = `scale(${1.35 - 0.35 * e})`;
+}
+
+// ---------- Things that swing into place as you scroll ----------
+const pageTop = (el) => { let y = 0; for (; el; el = el.offsetParent) y += el.offsetTop; return y; };
+// t: 0 = just below the screen, 1 = in place. c: -1 (left edge) … 1 (right edge)
+function swing(el, t, c) {
+  if (el._t === t) return;
+  el._t = t;
+  if (t >= 1) { el.style.translate = el.style.rotate = el.style.scale = el.style.opacity = ""; return; }
+  const k = (1 - t) ** 2;
+  el.style.translate = `${c * 90 * k}px ${150 * k}px ${-260 * k}px`;
+  el.style.rotate = `${1} ${(-c * 0.7).toFixed(2)} ${(c * 0.15).toFixed(2)} ${52 * k}deg`;
+  el.style.scale = 1 - 0.1 * k;
+  el.style.opacity = clamp(t * 2.2);
+}
+function swingFrame() {
+  const y = scrollY, vh = innerHeight, atEnd = y + vh >= document.documentElement.scrollHeight - 4;
+  const rtl = document.documentElement.dir === "rtl", jobs = [];
+  const add = (el, top, c, late = 0) => jobs.push([el, atEnd ? 1 : ramp(y + vh - top, late, vh * 0.55 + late), c]);
+  // all positions are read first and everything is moved after: much faster than mixing the two
+  document.querySelectorAll(".row").forEach((row) => {
+    const top = pageTop(row), n = row.children.length;
+    [...row.children].forEach((el, k) => {
+      const m = n > 1 ? (k / (n - 1)) * 2 - 1 : 0; // children run right to left in Hebrew
+      add(el, top, rtl ? -m : m, k * 22);
+    });
+  });
+  document.querySelectorAll(".pkg").forEach((el, k) => add(el, pageTop(el), (k % 3) - 1, (k % 3) * 40));
+  document.querySelectorAll(".about-img, .steps li, .contact-inner").forEach((el) => add(el, pageTop(el), 0));
+  jobs.forEach((j) => swing(...j));
+  const top = $(".cat-photo");
+  if (top) { // the wide photo sinks back as the gallery comes over it
+    const k = clamp(y / (top.offsetHeight || 1));
+    top.style.scale = 1 - 0.12 * k; top.style.translate = `0 ${k * 60}px`; top.style.opacity = 1 - 0.75 * k;
+  }
+}
+let ticking = false;
+function motion() {
+  if (ticking || calm) return;
+  ticking = true;
+  requestAnimationFrame(function step() {
+    swingFrame();
+    if (flyFrame()) requestAnimationFrame(step); else ticking = false;
+  });
+}
+addEventListener("scroll", motion, { passive: true });
+addEventListener("resize", motion);
+addEventListener("load", motion);
+
+// ---------- Home: the photo follows the category list ----------
+// Mouse: point at a category and its photo appears. Touch: the photos change by themselves
+// (two rounds, then back to the first photo) and the matching category lights up.
+let catTimer;
+function startCatPhotos() {
+  clearInterval(catTimer);
+  const box = $("#homePhoto"), lede = $("#homeLede"), links = [...document.querySelectorAll(".home-cats a")];
+  const imgs = CATEGORIES.map((c) => {
+    const im = new Image();
+    im.className = "home-cat-photo"; im.alt = ""; im.decoding = "async";
+    im.style.objectPosition = c.pos;
+    im.sizes = "(max-width: 860px) 100vw, 45vw";
+    im.srcset = `${thumb(c.show)} 720w, ${full(c.show)} 1800w`;
+    im.src = full(c.show);
+    box.appendChild(im);
+    return im;
+  });
+  let at = -1;
+  const show = (i) => {
+    at = i;
+    imgs.forEach((im, n) => im.classList.toggle("on", n === i));
+    if (!canHover) {
+      links.forEach((a, n) => a.classList.toggle("on", n === i));
+      lede.textContent = i < 0 ? tt("צלם", "Photographer") : t(CATEGORIES[i]);
+    }
+  };
+  if (canHover) {
+    links.forEach((a, i) => {
+      a.onmouseenter = a.onfocus = () => show(i);
+      a.onblur = () => show(-1);
+    });
+    $(".home-cats").onmouseleave = () => show(-1);
+    return;
+  }
+  // tapping the photo opens the category it shows
+  box.onclick = () => { if (at >= 0) location.href = href(CATEGORIES[at].slug + "/"); };
+  if (calm) return;
+  let step = 0;
+  catTimer = setInterval(() => {
+    if (document.hidden || box.getBoundingClientRect().bottom < 80) return;
+    const n = CATEGORIES.length + 1, next = (++step % n) - 1;
+    if (next >= 0 && !(imgs[next].complete && imgs[next].naturalWidth)) { step--; return; }
+    show(next);
+    if (step >= n * 2) clearInterval(catTimer);
+  }, 2400);
+}
+
+// ---------- Home: the opening ----------
+// One photo per category slides up full screen, then the home photo shrinks into its place.
+// Goes from dark photos to bright ones on purpose, so the screen never flickers.
+const INTRO_ORDER = ["artistic", "property", "commercial", "vehicles", "events", "portraits"];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function playIntro() {
+  const root = document.documentElement, main = $(".home-main");
+  const layer = document.createElement("div");
+  layer.className = "intro-layer"; layer.setAttribute("aria-hidden", "true");
+  document.body.appendChild(layer);
+  let skip; const skipped = new Promise((r) => (skip = r));
+  let stop = false;
+  const onSkip = () => { stop = true; skip(); };
+  ["pointerdown", "keydown", "wheel"].forEach((ev) => addEventListener(ev, onSkip, { once: true, passive: true }));
+  document.body.classList.add("locked");
+  try { sessionStorage.setItem("intro", "1"); } catch (e) {}
+  const ease = "cubic-bezier(.22,.8,.2,1)";
+  const slide = (src, pos) => {
+    const f = document.createElement("div"), im = new Image();
+    f.className = "intro-photo"; im.alt = ""; im.src = src; im.style.objectPosition = pos;
+    f.appendChild(im);
+    f.ready = im.decode().then(() => (f.ok = true), () => {});
+    return f;
+  };
+  const up = (f) => {
+    layer.appendChild(f);
+    f.animate([{ clipPath: "inset(100% 0 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: 480, easing: ease });
+    f.firstChild.animate([{ transform: "scale(1.18)" }, { transform: "none" }], { duration: 900, easing: ease });
+  };
+  try {
+    const shots = INTRO_ORDER.map((k) => CATEGORIES.find((c) => c.key === k)).map((c) => slide(full(c.show), c.pos));
+    const last = slide(main.src, "50% 30%");
+    // slow connection: play whatever arrived in time instead of making people wait
+    await Promise.race([Promise.all([...shots, last].map((f) => f.ready)), wait(1500), skipped]);
+    for (const f of shots) {
+      if (stop) break;
+      if (!f.ok) continue;
+      up(f);
+      await Promise.race([wait(230), skipped]);
+    }
+    if (!stop) { up(last); await Promise.race([wait(480), skipped]); }
+    else layer.appendChild(last);
+
+    // shrink into the real photo's place while the page appears around it
+    const r = main.getBoundingClientRect();
+    main.style.visibility = "hidden";
+    layer.replaceChildren(last);
+    layer.classList.add("clear");
+    root.classList.remove("intro");
+    const rtl = root.dir === "rtl";
+    const come = (el, i) => el && el.animate(
+      [{ opacity: 0, transform: `translateX(${rtl ? 40 : -40}px)` }, { opacity: 1, transform: "none" }],
+      { duration: 650, delay: 180 + i * 70, easing: ease, fill: "backwards" });
+    [$(".home h1"), $("#homeLede"), ...document.querySelectorAll(".home-cats a")].forEach(come);
+    nav.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 250, fill: "backwards" });
+    await last.animate([
+      { left: 0, top: 0, width: `${innerWidth}px`, height: `${innerHeight}px`, borderRadius: "0px" },
+      { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(main).borderRadius },
+    ], { duration: stop ? 350 : 800, easing: "cubic-bezier(.65,0,.2,1)", fill: "forwards" }).finished;
+  } catch (e) {}
+  main.style.visibility = "";
+  root.classList.remove("intro");
+  document.body.classList.remove("locked");
+  layer.remove();
+  startCatPhotos();
 }
 
 // ---------- Category page ----------
 function renderCategory() {
   const i = CATEGORIES.indexOf(cat), next = CATEGORIES[(i + 1) % CATEGORIES.length];
+  // the page slides in once, not again when the language is switched
+  const first = !$(".cat-photo");
+  $("#main").classList.add("has-photo");
   $("#main").innerHTML = `
-    <header class="page-head">
+    <figure class="cat-photo ${first ? "enter" : ""}"><img src="${full(cat.show)}" alt="" fetchpriority="high" style="object-position:${cat.pos}"></figure>
+    <header class="page-head ${first ? "enter" : ""}">
       <h1>${t(cat)}</h1>
       <p class="lede">${t(cat, "Text")}</p>
     </header>
@@ -264,48 +522,153 @@ function masonry(grid, ids) {
     });
     grid.appendChild(rowEl);
   });
+  motion();
 }
-// ---------- Lightbox ----------
+// ---------- Photo viewer ----------
+// The photo you click lifts off the page, turns in the air and lands in the middle of the screen,
+// with its own colours glowing behind it. Closing sends it back to its place.
 const lb = $("#lightbox"), lbImg = $("#lbImg");
-let lbList = [], lbIdx = 0;
-function setLb(i) {
+let lbList = [], lbIdx = 0, lbBusy = false;
+const lbTile = () => document.querySelectorAll("#grid .tile")[lbIdx];
+const LB_EASE = "cubic-bezier(.2,.9,.25,1)";
+let lbBack, lbGlow;
+function lbSize(id) {
+  const [w, h] = P.sizes[id], k = Math.min((innerWidth * 0.92) / w, (innerHeight * 0.84) / h);
+  lbImg.style.width = `${w * k}px`; lbImg.style.height = `${h * k}px`;
+}
+function lbShow(i) {
+  const old = lbTile(); if (old) old.classList.remove("lifted");
   lbIdx = (i + lbList.length) % lbList.length;
-  const id = lbList[lbIdx];
-  lbImg.classList.add("fading");
-  const pre = new Image();
-  pre.onload = () => { lbImg.src = pre.src; lbImg.classList.remove("fading"); };
-  pre.src = full(id);
-  lbImg.alt = t(cat);
+  const id = lbList[lbIdx], tile = lbTile();
+  if (tile) tile.classList.add("lifted");
+  lbSize(id);
+  lbImg.src = thumb(id); lbImg.alt = t(cat);
+  const big = new Image();
+  big.src = full(id);
+  big.decode().then(() => { if (lbList[lbIdx] === id) lbImg.src = big.src; }, () => {});
+  // the glow: the photo itself, very blurred. Two layers so colours melt into each other.
+  const g = new Image(); g.alt = ""; g.src = thumb(id);
+  lbGlow.appendChild(g);
+  g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm ? 0 : 700 }).finished.then(() => {
+    while (lbGlow.firstChild !== g && lbGlow.contains(g)) lbGlow.firstChild.remove();
+  }, () => {});
   $("#lbCount").textContent = `${lbIdx + 1} / ${lbList.length}`;
   [1, -1].forEach((d) => (new Image().src = full(lbList[(lbIdx + d + lbList.length) % lbList.length])));
 }
+// where the tile is, seen from the photo's final place in the viewer
+function lbFromTile(tile) {
+  const a = tile.getBoundingClientRect(), b = { w: lbImg.offsetWidth, h: lbImg.offsetHeight }, f = lbImg.getBoundingClientRect();
+  return { x: a.left + a.width / 2 - (f.left + f.width / 2), y: a.top + a.height / 2 - (f.top + f.height / 2), s: a.width / b.w };
+}
 function openLb(list, i) {
-  lbList = list; setLb(i);
+  if (lb.classList.contains("open") || lbBusy) return;
+  lbList = list; lbIdx = i;
   lb.classList.add("open"); lb.setAttribute("aria-hidden", "false");
   document.body.classList.add("locked"); $("#lbClose").focus({ preventScroll: true });
+  lbShow(i);
+  if (calm) return;
+  const { x, y, s } = lbFromTile(lbTile()), side = x > 0 ? 1 : -1;
+  lbImg.animate([
+    { transform: `translate3d(${x}px,${y}px,0) scale(${s})`, borderRadius: "6px" },
+    { transform: `translate3d(${x * 0.45}px,${y * 0.45 - 30}px,260px) rotateY(${side * -48}deg) rotateX(14deg) rotateZ(${side * 5}deg) scale(${s + (1 - s) * 0.5})`, offset: 0.42 },
+    { transform: `translate3d(0,0,60px) rotateY(${side * 7}deg) scale(1.02)`, offset: 0.78 },
+    { transform: "none", borderRadius: "4px" },
+  ], { duration: 950, easing: "cubic-bezier(.35,.1,.2,1)" });
 }
-function closeLb() {
+// d: 1 = next, -1 = previous. from: how far a finger already dragged the photo
+function setLb(i, d = i > lbIdx ? 1 : -1, from = 0) {
+  if (calm) return lbShow(i);
+  const dir = d * (document.documentElement.dir === "rtl" ? -1 : 1);
+  const gone = lbImg.cloneNode();
+  gone.removeAttribute("id"); gone.className = "lb-gone"; gone.style.transform = "";
+  gone.style.left = `${lbImg.offsetLeft}px`; gone.style.top = `${lbImg.offsetTop}px`;
+  lbImg.parentNode.appendChild(gone);
+  lbImg.getAnimations().forEach((a) => a.cancel());
+  lbImg.style.transform = "";
+  gone.animate([
+    { transform: `translateX(${from}px)`, opacity: 1 },
+    { transform: `translate3d(${-dir * innerWidth * 0.6}px,0,-500px) rotateY(${dir * 65}deg)`, opacity: 0 },
+  ], { duration: 520, easing: "cubic-bezier(.4,0,.7,.6)", fill: "forwards" }).finished.then(() => gone.remove(), () => gone.remove());
+  lbShow(i);
+  lbImg.animate([
+    { transform: `translate3d(${dir * innerWidth * 0.65}px,0,-600px) rotateY(${-dir * 70}deg)`, opacity: 0 },
+    { opacity: 1, offset: 0.35 },
+    { transform: "none", opacity: 1 },
+  ], { duration: 750, easing: LB_EASE });
+}
+async function closeLb() {
+  if (!lb.classList.contains("open") || lbBusy) return;
+  lbBusy = true;
+  const tile = lbTile();
   lb.classList.remove("open"); lb.setAttribute("aria-hidden", "true");
+  lbImg.parentNode.style.transform = "";
+  if (!calm && tile) {
+    const at = lbImg.style.transform || "none";
+    // looked through to a photo further down? bring its place on screen first
+    const r = tile.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) { tile.scrollIntoView({ block: "center", behavior: "instant" }); swingFrame(); }
+    lbImg.getAnimations().forEach((a) => a.cancel());
+    lbImg.style.transform = "";
+    const { x, y, s } = lbFromTile(tile), side = x > 0 ? 1 : -1;
+    lb.classList.add("landing");
+    try {
+      await lbImg.animate([
+        { transform: at },
+        { transform: `translate3d(${x * 0.55}px,${y * 0.55 - 20}px,120px) rotateY(${side * 32}deg) rotateX(-8deg) scale(${1 + (s - 1) * 0.6})`, offset: 0.5 },
+        { transform: `translate3d(${x}px,${y}px,0) scale(${s})` },
+      ], { duration: 620, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" }).finished;
+    } catch (e) {}
+  }
+  if (tile) { tile.classList.remove("lifted"); tile.focus({ preventScroll: true }); }
+  lb.classList.remove("landing");
+  lbImg.getAnimations().forEach((a) => a.cancel());
   document.body.classList.remove("locked");
+  lbBusy = false;
 }
 if (lb) {
-  $("#lbNext").onclick = () => setLb(lbIdx + 1);
-  $("#lbPrev").onclick = () => setLb(lbIdx - 1);
+  lbBack = document.createElement("div"); lbBack.className = "lb-back";
+  lbGlow = document.createElement("div"); lbGlow.className = "lb-glow";
+  lbBack.appendChild(lbGlow); lb.prepend(lbBack);
+  const fig = lbImg.parentNode;
+  $("#lbNext").onclick = () => setLb(lbIdx + 1, 1);
+  $("#lbPrev").onclick = () => setLb(lbIdx - 1, -1);
   $("#lbClose").onclick = closeLb;
-  lb.addEventListener("click", (e) => { if (e.target === lb || e.target.tagName === "FIGURE") closeLb(); });
-  let sx = null;
-  lb.addEventListener("touchstart", (e) => (sx = e.touches[0].clientX), { passive: true });
+  lb.addEventListener("click", (e) => { if (e.target === lb || e.target === lbBack || e.target.tagName === "FIGURE") closeLb(); });
+  // the photo leans towards the mouse
+  if (canHover && !calm) lb.addEventListener("mousemove", (e) => {
+    if (!lb.classList.contains("open")) return;
+    const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5;
+    fig.style.transform = `rotateY(${x * 9}deg) rotateX(${y * -9}deg)`;
+  });
+  // finger: sideways = next / previous, down = close
+  let sx = null, sy = 0;
+  lb.addEventListener("touchstart", (e) => {
+    sx = e.touches.length === 1 ? e.touches[0].clientX : null; sy = e.touches[0].clientY;
+  }, { passive: true });
+  lb.addEventListener("touchmove", (e) => {
+    if (sx === null || calm) return;
+    if (e.touches.length > 1) { sx = null; lbImg.style.transform = ""; return; }
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    lbImg.style.transform = Math.abs(dx) > Math.abs(dy)
+      ? `translateX(${dx}px) rotateY(${dx / 14}deg)` : `translateY(${Math.max(0, dy)}px) scale(${1 - clamp(dy / 1600, 0, 0.3)})`;
+  }, { passive: true });
   lb.addEventListener("touchend", (e) => {
     if (sx === null) return;
-    const dx = e.changedTouches[0].clientX - sx;
-    if (Math.abs(dx) > 50) setLb(lbIdx + ((dx > 0) === (lang !== "en") ? 1 : -1));
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+      const d = (dx > 0) === (lang !== "en") ? 1 : -1;
+      return setLb(lbIdx + d, d, dx);
+    }
+    if (dy > 90) return closeLb();
+    lbImg.style.transform = "";
   });
+  addEventListener("resize", () => { if (lb.classList.contains("open")) lbSize(lbList[lbIdx]); });
   addEventListener("keydown", (e) => {
     if (!lb.classList.contains("open")) return;
     if (e.key === "Escape") closeLb();
-    if (e.key === (lang === "en" ? "ArrowRight" : "ArrowLeft")) setLb(lbIdx + 1);
-    if (e.key === (lang === "en" ? "ArrowLeft" : "ArrowRight")) setLb(lbIdx - 1);
+    const d = e.key === (lang === "en" ? "ArrowRight" : "ArrowLeft") ? 1 : e.key === (lang === "en" ? "ArrowLeft" : "ArrowRight") ? -1 : 0;
+    if (d) setLb(lbIdx + d, d);
   });
 }
 
@@ -345,8 +708,10 @@ function renderAll() {
   if (PAGE === "home") renderHome();
   else if (cat) renderCategory();
   if (form) renderSelect();
+  motion();
 }
 initLang();
+if (document.documentElement.classList.contains("intro")) playIntro();
 // coming from another page to /#about etc.: land on the section once photos have loaded and the layout is settled
 if (PAGE === "home" && location.hash.length > 1) addEventListener("load", () => {
   try { document.querySelector(location.hash)?.scrollIntoView({ behavior: "instant" }); } catch (e) {}

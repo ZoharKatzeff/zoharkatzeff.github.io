@@ -130,11 +130,17 @@ html[lang="he"] .eyebrow { letter-spacing: .06em; font-size: 15px; }
 /* Home: one photo, the name, the menu. Nothing on top of the photo.
    Same container and heading style as the category pages. */
 .home { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
-.home-photo { margin: 0; }
+.home-photo { margin: 0; position: relative; overflow: hidden; border-radius: var(--radius); }
 .home-photo img {
   width: 100%; height: auto; max-height: calc(100svh - var(--nav-h) - 120px); object-fit: cover;
   border-radius: var(--radius); animation: fade-in 1.2s ease both;
 }
+/* category photos waiting on top of the home photo, shown by the list */
+.home-photo .home-cat-photo {
+  position: absolute; inset: 0; height: 100%; max-height: none; animation: none;
+  opacity: 0; transform: scale(1.07); transition: opacity .45s ease, transform 1.4s cubic-bezier(.22,.8,.2,1);
+}
+.home-photo .home-cat-photo.on { opacity: 1; transform: none; }
 .home .page-head { margin-bottom: clamp(28px, 5vh, 48px); }
 /* The name on the home page is in Caveat (Latin only, so Hebrew falls back to the normal heading font) */
 .home .page-head h1 { font-family: "Caveat", var(--display); font-weight: 700; font-style: normal; letter-spacing: 0; font-size: clamp(56px, 7.5vw, 104px); line-height: 1; }
@@ -144,12 +150,37 @@ html[lang="he"] .eyebrow { letter-spacing: .06em; font-size: 15px; }
   font-size: 19px; transition: color .2s, padding .2s;
 }
 .home-cats a span { color: var(--accent); font: 400 20px/1 "Instrument Serif", Georgia, serif; min-width: 28px; }
-.home-cats a:hover { color: var(--accent); padding-inline-start: 6px; }
+.home-cats a:hover, .home-cats a.on { color: var(--accent); padding-inline-start: 6px; }
 @media (max-width: 860px) {
   .home { grid-template-columns: 1fr; }
-  .home-photo img { max-height: none; }
+  .home-photo img { max-height: 58svh; object-position: 50% 30%; }
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Home: the opening (app.js playIntro). The cover hides itself after 6s if the script never ran. */
+html.intro body::before {
+  content: ""; position: fixed; inset: 0; z-index: 190; background: #14110e;
+  animation: intro-give-up .3s 6s forwards;
+}
+html.intro .home-photo img { animation: none; }
+@keyframes intro-give-up { to { opacity: 0; visibility: hidden; } }
+.intro-layer { position: fixed; inset: 0; z-index: 200; overflow: hidden; background: #14110e; }
+.intro-layer.clear { background: none; pointer-events: none; }
+.intro-photo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+.intro-photo img { width: 100%; height: 100%; max-width: none; object-fit: cover; }
+
+/* Category pages: wide photo on top, title under it */
+.page.has-photo { padding-top: 12px; }
+.cat-photo { margin: 0 0 clamp(28px, 5vh, 52px); height: clamp(230px, 50svh, 540px); overflow: hidden; border-radius: var(--radius); background: var(--bg-3); }
+.cat-photo img { width: 100%; height: 100%; object-fit: cover; }
+.cat-photo.enter { animation: photo-open .9s cubic-bezier(.22,.8,.2,1) both; }
+.cat-photo.enter img { animation: slow-zoom 7s cubic-bezier(.2,.6,.3,1) both; }
+.page-head.enter > * { animation: slide-in .7s .2s cubic-bezier(.22,.8,.2,1) both; }
+.page-head.enter > .lede { animation-delay: .32s; }
+html[dir="rtl"] .page-head.enter { --from: 48px; }
+@keyframes photo-open { from { clip-path: inset(0 0 100% 0 round var(--radius)); } to { clip-path: inset(0 0 0 0 round var(--radius)); } }
+@keyframes slow-zoom { from { transform: scale(1.16); } to { transform: none; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(var(--from, -48px)); } to { opacity: 1; transform: none; } }
 
 /* Category pages */
 .page { padding: clamp(48px, 9vh, 110px) var(--gutter) clamp(60px, 10vh, 120px); max-width: 1500px; width: 100%; margin: 0 auto; }
@@ -170,9 +201,9 @@ html[lang="he"] .eyebrow { letter-spacing: .06em; font-size: 15px; }
 @media (max-width: 600px) { .grid, .row { gap: 10px; } }
 .tile {
   position: relative; min-width: 0; border-radius: 6px; overflow: hidden; cursor: zoom-in; background: var(--bg-3);
-  opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease;
 }
-.tile.in { opacity: 1; transform: none; }
+.row { perspective: 1300px; }
+.tile.lifted { visibility: hidden; }
 .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s, transform .6s; }
 .tile img.loaded { opacity: 1; }
 .tile:hover img { transform: scale(1.03); }
@@ -267,16 +298,38 @@ body.locked .fab { display: none; }
 .social-big a:hover { border-color: var(--accent); color: var(--accent); }
 .social-big svg { stroke: var(--accent); }
 
-/* Lightbox */
+/* Home: the flight through the photos (app.js flyDraw) */
+.fly { position: relative; height: 460svh; }
+.fly-view { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.fly-space { position: absolute; inset: 0; perspective: 1000px; }
+.fly-photo, .fly-word { position: absolute; left: 50%; top: 50%; opacity: .003; pointer-events: none; will-change: transform, opacity; }
+.fly-photo { width: min(49vw, calc(84svh * var(--r))); aspect-ratio: var(--r); }
+.fly-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 9px; }
+.fly-word { font: 500 clamp(66px, 12vw, 186px)/1 var(--display); color: #f5f0e8; white-space: nowrap; pointer-events: none; }
+.fly-last { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; visibility: hidden; pointer-events: none; will-change: transform; }
+@media (max-width: 700px) { .fly { height: 400svh; } .fly-photo { width: min(75vw, calc(51svh * var(--r))); } }
+.nav { transition: border-color .3s, transform .45s cubic-bezier(.22,.8,.2,1); }
+.nav.away:not(:focus-within) { transform: translateY(-110%); }
+.pkg-grid, .about, .contact, .steps { perspective: 1300px; }
+
+/* Photo viewer */
 .lightbox {
-  position: fixed; inset: 0; z-index: 100; background: rgba(8,7,6,.97);
-  display: flex; align-items: center; justify-content: center;
-  opacity: 0; pointer-events: none; transition: opacity .3s;
+  position: fixed; inset: 0; z-index: 100; overflow: hidden; perspective: 1400px;
+  display: flex; align-items: center; justify-content: center; visibility: hidden; pointer-events: none;
 }
-.lightbox.open { opacity: 1; pointer-events: auto; }
-.lb-figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.lb-figure img { max-width: 92vw; max-height: 84svh; object-fit: contain; border-radius: 4px; transition: opacity .25s; }
-.lb-figure img.fading { opacity: .25; }
+.lightbox.open { visibility: visible; pointer-events: auto; }
+.lightbox.landing { visibility: visible; }
+.lb-back { position: absolute; inset: 0; background: #080706; opacity: 0; transition: opacity .5s; }
+.lightbox.open .lb-back { opacity: 1; }
+/* drawn at 1/8 size and enlarged: same look, far less work than one huge blur */
+.lb-glow { position: absolute; left: 50%; top: 50%; width: 15.5%; height: 15.5%; transform: translate(-50%, -50%) scale(8); filter: blur(9px) saturate(1.5) brightness(.42); }
+.lb-glow img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lightbox .icon-btn, .lb-figure figcaption { opacity: 0; transition: opacity .35s; }
+.lightbox.open .icon-btn, .lightbox.open .lb-figure figcaption { opacity: 1; transition-delay: .45s; }
+.lb-figure { position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; transform-style: preserve-3d; transition: transform .35s ease-out; }
+.lb-figure img { max-width: none; object-fit: cover; border-radius: 4px; box-shadow: 0 40px 120px rgba(0,0,0,.55); }
+.lb-gone { position: absolute; pointer-events: none; }
+#main { overflow-x: clip; } /* photos swinging in from the sides must not widen the page. Not on html: that would stop sticky from working */
 .lb-figure figcaption { font-size: 14px; color: var(--muted); }
 .lb-close { position: absolute; top: 14px; inset-inline-end: 14px; z-index: 2; }
 .lb-arrow { position: absolute; top: 50%; transform: translateY(-50%); font-size: 30px; line-height: 1; }
@@ -286,7 +339,6 @@ body.locked .fab { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; scroll-behavior: auto !important; }
-  .tile { opacity: 1; transform: none; }
 }
 
 /* About: "What you get" */

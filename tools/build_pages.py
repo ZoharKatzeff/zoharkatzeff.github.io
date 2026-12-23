@@ -8,7 +8,7 @@ Run: python tools/build_pages.py
 """
 import os
 
-VERSION = 48
+VERSION = 56
 SITE = "https://zoharkatzeff.com/"
 AREA = "מחסיה, תל אביב וכל הארץ"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -83,9 +83,24 @@ BUSINESS = """<script type="application/ld+json">
 """
 
 
+# Runs before anything is drawn: decides if the photo opening plays, so the page never flashes first.
+# Once per visit. Add ?intro=1 to the address to always play it.
+INTRO = """<script>
+(function () {
+  try {
+    var force = /[?&]intro=1/.test(location.search);
+    var skip = location.hash.length > 1 || matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      sessionStorage.getItem("intro") || (navigator.connection && navigator.connection.saveData);
+    if (force || !skip) document.documentElement.classList.add("intro");
+  } catch (e) {}
+})();
+</script>
+"""
+
+
 def page(page_id, base, main_class, title, desc, og_title, extra="", extra_fonts="", seo_html="", sections=""):
     return HEAD.format(title=title, desc=desc, og_title=og_title, base=base, v=VERSION, extra_fonts=extra_fonts, seo=seo_html) + f"""<body data-page="{page_id}" data-base="{base}">
-<header class="nav" id="nav"></header>
+{INTRO if page_id == "home" else ""}<header class="nav" id="nav"></header>
 {f'<main id="main"><div class="{main_class}" id="home"></div>{sections}</main>' if sections else f'<main class="{main_class}" id="main"></main>'}
 <footer class="footer" id="footer"></footer>
 {extra}<script src="{base}data/photos.js?v={VERSION}"></script>
